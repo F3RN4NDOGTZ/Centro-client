@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:battery_plus/battery_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:traccar_client/main.dart';
@@ -9,7 +11,6 @@ import 'package:traccar_client/preferences.dart';
 
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';
-import 'settings_screen.dart';
 import 'status_screen.dart';
 
 class MainScreen extends StatefulWidget {
@@ -21,16 +22,36 @@ class MainScreen extends StatefulWidget {
 
 class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool trackingEnabled = false;
+  final Battery _battery = Battery();
+  StreamSubscription<BatteryState>? _batterySubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshState();
+    _initBatteryListener();
+  }
+
+  void _initBatteryListener() {
+    _battery.batteryState.then(_updateIntervalForBatteryState);
+    _batterySubscription = _battery.onBatteryStateChanged.listen(_updateIntervalForBatteryState);
+  }
+
+  Future<void> _updateIntervalForBatteryState(BatteryState state) async {
+    final isCharging = state == BatteryState.charging || state == BatteryState.full;
+    final targetInterval = isCharging ? 60 : 600; // 1 min cargando, 10 min en batería
+    final currentInterval = Preferences.instance.getInt(Preferences.interval) ?? 600;
+
+    if (currentInterval != targetInterval) {
+      await Preferences.instance.setInt(Preferences.interval, targetInterval);
+      await GeolocationService.tracker.configure(Preferences.buildConfig());
+    }
   }
 
   @override
   void dispose() {
+    _batterySubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -61,13 +82,11 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           children: [
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(AppLocalizations.of(context)!.trackingTitle),
-              titleTextStyle: Theme.of(context).textTheme.headlineMedium,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
               title: Text(AppLocalizations.of(context)!.idLabel),
-              subtitle: Text(Preferences.instance.getString(Preferences.id) ?? ''),
+              subtitle: SelectableText(
+                Preferences.instance.getString(Preferences.id) ?? '',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             if (Platform.isAndroid) ...[
               Text(
@@ -152,58 +171,17 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildSettingsCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(AppLocalizations.of(context)!.settingsTitle),
-              titleTextStyle: Theme.of(context).textTheme.headlineMedium,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(AppLocalizations.of(context)!.urlLabel),
-              subtitle: Text(Preferences.instance.getString(Preferences.url) ?? ''),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                  onPressed: () async {
-                    if (await PasswordService.authenticate(context) && mounted) {
-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
-                      setState(() {});
-                    }
-                  },
-                  child: Text(AppLocalizations.of(context)!.settingsButton),
-                ),
-              ],
-            ),
-          ]
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Traccar Client'),
+        title: const Text('Centrotrack Client'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
             _buildTrackingCard(),
-            const SizedBox(height: 16),
-            _buildSettingsCard(),
           ],
         ),
       ),
