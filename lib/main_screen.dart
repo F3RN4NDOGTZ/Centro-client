@@ -188,3 +188,4 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 }
+
