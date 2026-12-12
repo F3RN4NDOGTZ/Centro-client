@@ -1,5 +1,5 @@
 name: traccar_client
-description: "Traccar Client"
+description: "Centrotrack Client"
 publish_to: 'none'
 version: 10.3.0+169
 
@@ -28,6 +28,7 @@ dependencies:
   share_plus: ^13.3.1
   managed_configurations: ^1.2.0
   material_ui: ^1.13.0
+  battery_plus: ^6.2.1
 
 dev_dependencies:
   flutter_test:
@@ -38,3 +39,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+
